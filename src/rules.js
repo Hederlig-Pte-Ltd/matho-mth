@@ -1,5 +1,5 @@
 /**
- * Matho board rules: the tile set, the premium squares, equation checking
+ * Mathsmith board rules: the tile set, the premium squares, equation checking
  * and scoring. This is what a .mth reader needs to replay a game and work
  * out each play's points. It has no dependencies and runs in browsers and
  * in Node.

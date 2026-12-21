@@ -1,5 +1,5 @@
 /**
- * Draw a Matho board as an SVG string. No DOM needed, so it runs in Node
+ * Draw a Mathsmith board as an SVG string. No DOM needed, so it runs in Node
  * (for images and thumbnails) and in browsers (set it as innerHTML).
  *
  *   renderBoard(board, { size, coordinates, highlight, theme })
@@ -94,7 +94,7 @@ export function renderBoard(board, options) {
   const out = [];
   out.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '" viewBox="0 0 '
     + size + ' ' + size + '" font-family="' + esc(theme.font) + '" role="img">');
-  out.push('<title>' + esc(opts.title || 'Matho board') + '</title>');
+  out.push('<title>' + esc(opts.title || 'Mathsmith board') + '</title>');
   out.push('<rect width="' + size + '" height="' + size + '" fill="' + theme.background + '"/>');
   out.push('<rect x="' + num(margin - 2) + '" y="' + num(margin - 2) + '" width="' + num(cell * n + 4) + '" height="'
     + num(cell * n + 4) + '" rx="3" fill="' + theme.frame + '"/>');

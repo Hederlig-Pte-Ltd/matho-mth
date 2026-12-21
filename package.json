@@ -1,7 +1,7 @@
 {
   "name": "matho-mth",
   "version": "0.1.0",
-  "description": "The .mth game file format for Matho: spec, reader, writer and an SVG board renderer.",
+  "description": "The .mth game file format for Mathsmith: spec, reader, writer and an SVG board renderer.",
   "type": "module",
   "main": "src/index.js",
   "exports": {

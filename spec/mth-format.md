@@ -1,6 +1,6 @@
 # The .mth game file
 
-A plain-text record of one Matho game, one line per turn. You can read it, type it by hand from a scoresheet, and open it in any program that reads .mth to replay and analyze the game.
+A plain-text record of one Mathsmith game, one line per turn. You can read it, type it by hand from a scoresheet, and open it in any program that reads .mth to replay and analyze the game.
 
 This is version 1.
 

@@ -1,6 +1,6 @@
 # matho-mth
 
-The `.mth` game file for [Matho](https://matho.lol), and the code to read it, write it and draw the board.
+The `.mth` game file for Mathsmith, and the code to read it, write it and draw the board. [Matho](https://matho.lol) uses it for game export, import and analysis.
 
 A `.mth` file is a plain-text record of one game, one line per turn:
 
