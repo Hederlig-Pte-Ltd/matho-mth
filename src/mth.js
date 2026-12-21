@@ -89,13 +89,27 @@ export function squareName(row, col) {
   return COLS.charAt(col) + (row + 1);
 }
 
-/** 'H8' -> { row: 7, col: 7 }, or null. */
+/**
+ * 'H8' -> { row: 7, col: 7, rowFirst: false }. Also reads the scoresheet
+ * form '8H' (row first), with rowFirst: true. Returns null if not a square.
+ */
 export function readSquare(text) {
-  const m = /^([A-Oa-o])(\d{1,2})$/.exec(String(text || '').trim());
-  if (!m) return null;
-  const row = Number(m[2]) - 1;
+  const raw = String(text || '').trim();
+  let m = /^([A-Oa-o])(\d{1,2})$/.exec(raw);
+  let letter;
+  let number;
+  let rowFirst = false;
+  if (m) {
+    [, letter, number] = m;
+  } else {
+    m = /^(\d{1,2})([A-Oa-o])$/.exec(raw);
+    if (!m) return null;
+    [, number, letter] = m;
+    rowFirst = true;
+  }
+  const row = Number(number) - 1;
   if (row < 0 || row >= RULES.boardSize) return null;
-  return { row, col: COLS.indexOf(m[1].toUpperCase()) };
+  return { row, col: COLS.indexOf(letter.toUpperCase()), rowFirst };
 }
 
 /** 'result' header '362 455' -> [362, 455], or null. */
@@ -167,19 +181,25 @@ function parseMove(cols, lineNo) {
   } else {
     const square = readSquare(words[0]);
     if (!square) return fail(lineNo, 'Expected a square like H8, or exchange, pass, challenge won, challenge lost');
-    const dir = (words[1] || '').toLowerCase();
-    if (dir !== 'across' && dir !== 'down') return fail(lineNo, 'After the square comes across or down');
-    if (words.length < 3) return fail(lineNo, 'The play lists no tiles');
+    let dir = (words[1] || '').toLowerCase();
+    let skip = 2;
+    if (dir !== 'across' && dir !== 'down') {
+      // Scoresheet shorthand: no direction word. 8H (row first) is across, H8 is down.
+      dir = square.rowFirst ? 'across' : 'down';
+      skip = 1;
+    }
+    if (words.length <= skip) return fail(lineNo, 'The play lists no tiles');
     move.type = 'play';
     move.square = squareName(square.row, square.col);
     move.direction = dir;
     move.tiles = [];
-    for (const tok of words.slice(2)) {
+    for (const tok of words.slice(skip)) {
       const read = readBoardToken(tok);
       if (!read.ok) return fail(lineNo, read.message);
       move.tiles.push(read.tile);
     }
     if (!move.tiles.some((t) => !t.existing)) return fail(lineNo, 'The play places no new tiles');
+    if (move.tiles.length < 2) return fail(lineNo, 'Write the whole equation the play makes, not just the new tile');
     const end = dir === 'across' ? square.col + move.tiles.length - 1 : square.row + move.tiles.length - 1;
     if (end >= RULES.boardSize) return fail(lineNo, 'The play runs off the board');
   }
@@ -337,7 +357,8 @@ function sameTile(a, b) {
  * result header (which includes end-of-game rack adjustments).
  * On error: { ok: false, line, message }.
  */
-export function replay(game) {
+export function replay(input) {
+  const game = JSON.parse(JSON.stringify(input));
   const warnings = [];
   const set = game.headers && game.headers.board === 'primary' ? 'primary' : 'standard';
   const inSet = new Set(tileSpecs(set).map((s) => s.printed));
@@ -361,6 +382,7 @@ export function replay(game) {
       const dr = move.direction === 'down' ? 1 : 0;
       const dc = move.direction === 'across' ? 1 : 0;
       const placements = [];
+      const placementSource = [];
       const pool = move.rack ? move.rack.slice() : null;
       for (let j = 0; j < move.tiles.length; j += 1) {
         const t = move.tiles[j];
@@ -375,7 +397,15 @@ export function replay(game) {
           }
           continue;
         }
-        if (there) return fail(move.line, squareName(row, col) + ' already has a tile. Put tiles already on the board in brackets, like (7)');
+        if (there) {
+          // Scoresheet shorthand: a tile already on the board written without brackets.
+          if (there.face === t.face) {
+            Object.assign(t, { printed: there.printed, face: there.face, existing: true });
+            continue;
+          }
+          return fail(move.line, squareName(row, col) + ' already has ' + boardToken({ ...there, existing: false })
+            + ', not ' + boardToken({ ...t, existing: false }) + '. Put tiles already on the board in brackets, like (7)');
+        }
         if (!inSet.has(t.printed)) note(move, t.printed + ' is not in the ' + set + ' tile set.');
         if (pool) {
           const k = pool.indexOf(t.printed);
@@ -384,6 +414,7 @@ export function replay(game) {
         }
         const tile = Object.assign(makeTile(t.printed, t.face), { player: move.player, moveIndex: index });
         placements.push({ row, col, tile });
+        placementSource.push(t);
       }
       // The written line must be the whole run: no tiles touching either end.
       const before = { row: start.row - dr, col: start.col - dc };
@@ -405,7 +436,24 @@ export function replay(game) {
       score = scored.total;
       equations = scored.equations;
       bingo = scored.bingo;
-      if (move.score != null && move.score !== score) {
+      const fit = move.score != null && move.score !== score && !move.rack
+        ? fitWrittenScore(board, placements, move.score)
+        : null;
+      if (fit) {
+        // Scoresheets often write a blank or two-way tile as the face it
+        // stood for. The written score says which tiles they were.
+        fit.swaps.forEach((k) => {
+          placements[k].tile = fit.placements[k].tile;
+          const written = move.tiles.find((t) => !t.existing && t === placementSource[k]);
+          Object.assign(written, { printed: placements[k].tile.printed, face: placements[k].tile.face });
+        });
+        scored = fit.scored;
+        score = scored.total;
+        equations = scored.equations;
+        bingo = scored.bingo;
+        note(move, 'read ' + fit.swaps.map((k) => boardToken(placementSource[k])).join(', ')
+          + ' to match the written ' + move.score + ' points.');
+      } else if (move.score != null && move.score !== score) {
         note(move, 'the file says ' + move.score + ' points; the rules give ' + score + '.');
       }
       board = scored.board;
@@ -431,7 +479,44 @@ export function replay(game) {
     positions.push({ board, move, score, totals: totals.slice(), equations, bingo });
   }
   const result = readResult(game.headers && game.headers.result);
-  return { ok: true, positions, scores: { turns: totals.slice(), result }, warnings };
+  return { ok: true, game, positions, scores: { turns: totals.slice(), result }, warnings };
+}
+
+// Tiles that show the same face: the two-way tile for + - × ÷, and a blank.
+function lookalikes(tile) {
+  const out = [];
+  const make = (printed) => Object.assign(makeTile(printed, tile.face), { player: tile.player, moveIndex: tile.moveIndex });
+  if (tile.kind === 'operator' && (tile.face === '+' || tile.face === MINUS)) out.push(make(PLUS_MINUS));
+  if (tile.kind === 'operator' && (tile.face === '×' || tile.face === '÷')) out.push(make(TIMES_DIV));
+  if (tile.kind !== 'blank') out.push(make(BLANK));
+  return out;
+}
+
+// Find up to 3 tile swaps that make a play score `target`. Scoresheets
+// usually mark blanks but not two-way tiles, so a blank costs more.
+function fitWrittenScore(board, placements, target) {
+  const options = placements.map((p) => lookalikes(p.tile));
+  let best = null;
+  const costOf = (picks) => picks.reduce((sum, [i, a]) => sum + (options[i][a].kind === 'blank' ? 3 : 1), 0);
+  const tryCombo = (picks) => {
+    const cost = costOf(picks);
+    if (best && cost >= best.cost) return;
+    const trial = placements.map((p, i) => {
+      const alt = picks.find((pk) => pk[0] === i);
+      return alt ? { row: p.row, col: p.col, tile: options[i][alt[1]] } : p;
+    });
+    const scored = scorePlacements(board, trial, { checkEquations: false });
+    if (scored.ok && scored.total === target) best = { cost, placements: trial, scored, swaps: picks.map((pk) => pk[0]) };
+  };
+  const search = (start, left, picks) => {
+    if (picks.length) tryCombo(picks);
+    if (!left) return;
+    for (let i = start; i < placements.length; i += 1) {
+      for (let a = 0; a < options[i].length; a += 1) search(i + 1, left - 1, picks.concat([[i, a]]));
+    }
+  };
+  search(0, Math.min(3, placements.length), []);
+  return best;
 }
 
 /** parse() and replay() in one go. */
@@ -440,5 +525,5 @@ export function check(text) {
   if (!parsed.ok) return parsed;
   const played = replay(parsed.game);
   if (!played.ok) return played;
-  return { ...played, game: parsed.game, warnings: parsed.warnings.concat(played.warnings) };
+  return { ...played, warnings: parsed.warnings.concat(played.warnings) };
 }

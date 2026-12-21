@@ -126,6 +126,21 @@ A play that breaks the equation rules may still have stood if nobody challenged 
 
 Scores in the file are optional. The `result` header, when present, is the final score; otherwise a reader can add up the turns, which leaves out end-of-game rack adjustments.
 
+## Scoresheet shorthand (optional)
+
+People copying a game from a paper scoresheet often write plays the way the sheet does. Writers must always use the full form above. Readers may also accept this shorthand, and should then write the file back in the full form:
+
+```
+1 | | 8G 3 + 4 = 7 | 12
+2 | | K8 7 × 1 = 7 | 9
+```
+
+- **No direction word.** A square with the row first (`8G`) means across. A square with the column first (`K8`) means down.
+- **No brackets.** A tile already on the board can be written without brackets, as long as it shows the same face as the tile on that square. A tile that does not match is still an error.
+- **Blanks and two-way tiles written as plain faces.** A sheet may write the plus-or-minus tile used as minus just as `-`, or a blank used as 7 just as `7`. When the move has no rack and its written score does not match, a reader may try swapping up to three tiles for the blank or two-way tile with the same face, and keep the first set of swaps that gives the written score. It should prefer two-way tiles to blanks, since sheets usually mark blanks, and it should say which tiles it changed.
+
+A reader that does not accept the shorthand reports these lines as errors.
+
 ## File names and media type
 
 Use the extension `.mth` and the media type `text/plain; charset=utf-8`.

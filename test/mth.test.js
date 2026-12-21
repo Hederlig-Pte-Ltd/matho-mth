@@ -81,7 +81,7 @@ test('aliases read as the canonical tiles', () => {
 test('shape errors name the line', () => {
   assert.match(parse('hello').message, /starts with "mth 1"/);
   assert.match(parse('mth 1\n3 | | pass |').message, /^Line 2: .*1 or 2/);
-  assert.match(parse('mth 1\n1 | | H8 sideways 1 |').message, /across or down/);
+  assert.match(parse('mth 1\n1 | | H8 sideways 1 |').message, /"sideways" is not a tile/);
   assert.match(parse('mth 1\n1 | | O8 across 1 + 2 = 3 |').message, /off the board/);
 });
 
@@ -115,4 +115,31 @@ test('board SVG draws tiles, premiums and the highlight', () => {
   assert.match(svg, /#5b21b6/);
   assert.match(svg, />3E</);
   assert.doesNotMatch(renderBoard(emptyBoard(), { coordinates: false }), />A</);
+});
+
+test('scoresheet shorthand: 8H is across, H8 is down, brackets optional', () => {
+  const text = 'mth 1\n1 | | 8H 1 + 2 = 3 | 9\n2 | | L7 7 3 = 7 3 |\n';
+  const result = check(text);
+  assert.equal(result.ok, true, result.message);
+  assert.deepEqual(result.warnings, []);
+  const second = result.game.moves[1];
+  assert.equal(second.direction, 'down');
+  assert.deepEqual(second.tiles.map((t) => t.existing), [false, true, false, false, false]);
+  assert.equal(write(result.game).split('\n')[2], '1 | | H8 across 1 + 2 = 3 | 9');
+  assert.equal(write(result.game).split('\n')[3], '2 | | L7 down 7 (3) = 7 3 |');
+});
+
+test('scoresheet shorthand: the written score tells a blank or two-way tile apart', () => {
+  // As written, 1 + 2 = 3 scores 9. With the + as the two-way tile it scores 8.
+  const result = check('mth 1\n1 | | 8H 1 + 2 = 3 | 8\n');
+  assert.equal(result.ok, true, result.message);
+  assert.equal(result.positions[1].score, 8);
+  assert.match(result.warnings[0], /read ±:\+ to match the written 8 points/);
+  assert.match(write(result.game), /H8 across 1 ±:\+ 2 = 3 \| 8/);
+});
+
+test('a wrong unbracketed tile is still an error', () => {
+  const result = check('mth 1\n1 | | H8 across 1 + 2 = 3 |\n2 | | L7 down 7 4 = 7 4 |\n');
+  assert.equal(result.ok, false);
+  assert.match(result.message, /L8 already has 3, not 4/);
 });
