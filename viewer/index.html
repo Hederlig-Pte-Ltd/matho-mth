@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>.mth game viewer</title>
+  <style>
+    :root { color-scheme: dark; --bg: #241c14; --panel: #2f2419; --ink: #f4ead8; --muted: #c9b89a; --accent: #d9a20b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: Nunito, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 340px; }
+    h1 { font-size: 1.3rem; margin: 0 0 4px; grid-column: 1 / -1; }
+    h1 + p { margin: 0; color: var(--muted); grid-column: 1 / -1; }
+    #board svg { width: 100%; height: auto; display: block; border-radius: 8px; }
+    .panel { background: var(--panel); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+    .scores { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-weight: 700; }
+    .controls { display: flex; gap: 6px; }
+    button, label.file { background: #4a3826; border: 1px solid #6b5236; color: var(--ink); border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: default; }
+    ol { margin: 0; padding: 0 0 0 2.2em; overflow: auto; max-height: 420px; font-size: .92rem; }
+    li { padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+    li > span.row { display: flex; gap: 8px; justify-content: space-between; }
+    li[aria-current="true"] { background: #5b21b6; }
+    li .pts { color: var(--muted); flex: none; }
+    li[aria-current="true"] .pts { color: inherit; }
+    textarea { width: 100%; min-height: 140px; background: #1a1410; color: var(--ink); border: 1px solid #6b5236; border-radius: 6px; font: 13px/1.4 ui-monospace, Menlo, monospace; padding: 8px; }
+    .msg { color: #f2a7a0; white-space: pre-wrap; font-size: .9rem; margin: 0; }
+    .msg.warn { color: #f3d19a; }
+    .note { color: var(--muted); font-style: italic; font-size: .9rem; margin: 0; }
+    input[type=file] { display: none; }
+    @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>.mth game viewer</h1>
+  <p>Open or paste a <a href="../spec/mth-format.md" style="color:var(--accent)">.mth file</a> and step through the game. Nothing leaves your browser.</p>
+  <div id="board" aria-live="polite"></div>
+  <div class="panel">
+    <div class="scores" id="scores"></div>
+    <div class="controls">
+      <button id="first" aria-label="First move">⏮</button>
+      <button id="prev" aria-label="Previous move">◀</button>
+      <button id="next" aria-label="Next move">▶</button>
+      <button id="last" aria-label="Last move">⏭</button>
+    </div>
+    <p class="note" id="note"></p>
+    <ol id="moves"></ol>
+    <p class="msg" id="error"></p>
+    <p class="msg warn" id="warnings"></p>
+    <label class="file">Open .mth file<input type="file" id="file" accept=".mth,text/plain"></label>
+    <textarea id="text" spellcheck="false" aria-label=".mth text"></textarea>
+    <button id="load">Show this game</button>
+  </div>
+</main>
+<script type="module">
+  import { check, renderBoard, placedSquares, boardToken } from '../src/index.js';
+
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let at = 0;
+
+  function describe(move) {
+    switch (move.type) {
+      case 'play': return move.square + ' ' + move.direction + ' ' + move.tiles.map(boardToken).join(' ');
+      case 'exchange': return move.exchanged ? 'exchange ' + move.exchanged.join(' ') : 'exchange' + (move.count ? ' ' + move.count : '');
+      case 'challenge-won': return 'challenge won';
+      case 'challenge-lost': return 'challenge lost';
+      default: return 'pass';
+    }
+  }
+
+  function draw() {
+    const pos = state.positions[at];
+    $('board').innerHTML = renderBoard(pos.board, {
+      size: 640,
+      highlight: at ? placedSquares(pos.board, at - 1) : [],
+      title: at ? 'Board after move ' + at : 'Empty board',
+    });
+    const h = state.game.headers;
+    const names = [h.player1 || 'Player 1', h.player2 || 'Player 2'];
+    const lastMove = at === state.positions.length - 1;
+    const totals = lastMove && state.scores.result ? state.scores.result : pos.totals;
+    $('scores').innerHTML = names.map((n, i) => '<span>' + escapeHtml(n) + (h['rating' + (i + 1)] ? ' (' + escapeHtml(h['rating' + (i + 1)]) + ')' : '')
+      + '</span><span>' + totals[i] + '</span>').join('');
+    $('note').textContent = pos.move && pos.move.note ? pos.move.note : (at === 0 ? state.game.notes.join(' ') : '');
+    [...$('moves').children].forEach((li, i) => li.setAttribute('aria-current', String(i + 1 === at)));
+    const cur = $('moves').children[at - 1];
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    $('first').disabled = $('prev').disabled = at === 0;
+    $('next').disabled = $('last').disabled = lastMove;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  function load(text) {
+    const result = check(text);
+    $('error').textContent = result.ok ? '' : result.message;
+    if (!result.ok) return;
+    state = result;
+    $('warnings').textContent = result.warnings.join('\n');
+    $('moves').innerHTML = result.positions.slice(1).map((pos) => '<li><span class="row"><span>' + pos.move.player + ': '
+      + escapeHtml(describe(pos.move)) + '</span>' + (pos.move.type === 'play' ? '<span class="pts">' + (pos.withdrawn ? '0' : pos.score) + '</span>' : '') + '</span></li>').join('');
+    [...$('moves').children].forEach((li, i) => li.addEventListener('click', () => { at = i + 1; draw(); }));
+    at = result.positions.length - 1;
+    draw();
+  }
+
+  const step = (to) => { if (!state) return; at = Math.max(0, Math.min(state.positions.length - 1, to)); draw(); };
+  $('first').onclick = () => step(0);
+  $('prev').onclick = () => step(at - 1);
+  $('next').onclick = () => step(at + 1);
+  $('last').onclick = () => step(Infinity);
+  $('load').onclick = () => load($('text').value);
+  $('file').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $('text').value = await f.text();
+    load($('text').value);
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.target === $('text')) return;
+    if (e.key === 'ArrowLeft') step(at - 1);
+    if (e.key === 'ArrowRight') step(at + 1);
+  });
+
+  const sample = await fetch('../examples/bot-game.mth').then((r) => (r.ok ? r.text() : '')).catch(() => '');
+  $('text').value = sample;
+  if (sample) load(sample);
+</script>
+</body>
+</html>

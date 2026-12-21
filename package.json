@@ -1,0 +1,21 @@
+{
+  "name": "matho-mth",
+  "version": "0.1.0",
+  "description": "The .mth game file format for Matho: spec, reader, writer and an SVG board renderer.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./rules": "./src/rules.js",
+    "./mth": "./src/mth.js",
+    "./board-svg": "./src/board-svg.js"
+  },
+  "bin": { "mth": "bin/mth.js" },
+  "files": ["src", "bin", "spec"],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "keywords": ["matho", "mth", "game-record", "board-game", "equations", "svg"],
+  "license": "MIT"
+}

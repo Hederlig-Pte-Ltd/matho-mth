@@ -1,0 +1,18 @@
+mth 1
+board: standard
+date: 2026-12-20T06:57:38Z
+player1: Ada
+player2: Ben
+rating1: 1540
+rating2: 1488
+result: 634 336
+
+# Notes about the whole game go here.
+
+1 | 12 ± 8 9 = ± - × | exchange 12 8 9 - |
+2 | 5 = 14 3 15 ×÷ 2 8 | H8 across 15 = 3 ×÷:× 5 | 19
+1 | ± = ± × ÷ 19 3 = | J7 down ±:- (3) = ±:- 3 | 7
+2 | 14 2 8 0 17 4 6 7 | J6 down 0 (±:-) (3) (=) (±:-) (3) | 8
+1 | × ÷ 19 = ÷ 9 2 = | J2 down 19 ÷ 2 × (0) (±:-) (3) (=) (±:-) (3) | 32  # a note on this turn
+2 | 14 2 8 17 4 6 7 1 | exchange 14 8 17 4 |
+1 | = ÷ 9 = = × ÷ 3 | J11 across (3) × 3 = 9 | 11
